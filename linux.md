@@ -1,15 +1,15 @@
 # Linux 服务器（Ubuntu / Debian）
 
 > 适用系统：Ubuntu 20.04+ / Debian 11+（x64、arm64）
-> 前置条件：Node.js ≥ 22、sudo 权限、Git
+> 前置条件：Node.js ≥ 22.19.0、sudo 权限、Git
 > 预计耗时：约 15 分钟
-> 对应配置：`config/settings.unix.json` + `config/pi-plan-mode.unix.json` + `config/agent/`
+> 对应配置：`config/settings.unix.json` + `config/pi-plan-mode.unix.json` + `config/agent/`（不部署 `skills/`）
 
-本页用于在 Linux 服务器上安装 pi，并复刻秋风的模型、扩展、工作模式与子代理角色配置。与 Windows 版的差异有三处：包管理器不同、使用 unix 版 `settings.json`、不部署 `browser-use`。
+本页用于在 Linux 服务器上安装 Pi，并复刻模型、扩展和 `/plan` 规划模式配置。与 Windows 版不同，这里使用 Unix 模板，不部署 `browser-use` 或 `officecli`。
 
 ## 一、前置准备
 
-**Node.js（≥ 22，必需）**
+**Node.js（≥ 22.19.0，必需）**
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
@@ -25,7 +25,7 @@ export NVM_NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node
 验证：
 
 ```bash
-node -v    # 需为 v22 或更高
+node -v    # 需为 v22.19.0 或更高
 npm -v
 git --version
 ```
@@ -56,13 +56,13 @@ tar -xzf ripgrep-*.tar.gz && cp ripgrep-*/rg ~/.pi/agent/bin/ && chmod +x ~/.pi/
 ## 三、安装 pi
 
 ```bash
-sudo npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+sudo npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0
 ```
 
 国内网络建议指定镜像：
 
 ```bash
-sudo npm install -g --ignore-scripts --registry=https://registry.npmmirror.com @earendil-works/pi-coding-agent
+sudo npm install -g --ignore-scripts --registry=https://registry.npmmirror.com @earendil-works/pi-coding-agent@1.8.0
 ```
 
 ```bash
@@ -73,39 +73,31 @@ pi --version
 
 ## 四、部署配置
 
+以下命令用于首次部署，会覆盖同名文件。已有配置请按[旧版升级说明](README.md#从旧版配置升级)逐项合并。
+
 ```bash
 git clone https://github.com/Yukikaze166/pi-handbook ~/pi-handbook
+cd ~/pi-handbook
 
-mkdir -p ~/.pi/agent
-cp -r ~/pi-handbook/config/agent/. ~/.pi/agent/
-cp ~/pi-handbook/config/settings.unix.json ~/.pi/agent/settings.json
-cp ~/pi-handbook/config/pi-plan-mode.unix.json ~/.pi/agent/pi-plan-mode.json
+agent="$HOME/.pi/agent"
+mkdir -p "$agent/extensions"
+cp config/agent/AGENTS.md config/agent/models.json config/agent/pi-cc-extensions.json "$agent/"
+cp config/agent/extensions/timestamp.ts "$agent/extensions/"
+cp config/settings.unix.json "$agent/settings.json"
+cp config/pi-plan-mode.unix.json "$agent/pi-plan-mode.json"
 ```
 
 **必须使用 `settings.unix.json`。** `settings.windows.json` 的 `defaultTools` 包含 `powershell` 工具，Linux 环境下不存在该工具，会导致工具列表与实际能力不一致。
 
 ## 五、补齐依赖
 
-```bash
-cd ~/.pi/agent/vendor/pi-subagents
-npm install --omit=dev --omit=peer
-```
-
-跳过此步骤将导致 `/team`、`/flow` 报错。`vendor/pi-subagents` 为含本地补丁的版本，需连同其两个运行时依赖（`croner`、`nanoid`）一并安装。
-
-6 个 npm 扩展无需手动安装，`settings.json` 的 `packages` 字段已声明，pi 在启动时自动获取。国内网络可先设置镜像：
+5 个 npm 扩展无需手动安装，`settings.json` 的 `packages` 字段已声明，pi 在启动时自动获取。国内网络可先设置镜像：
 
 ```bash
 npm config set registry https://registry.npmmirror.com
 ```
 
-**移除 Windows 专用 skill：**
-
-```bash
-rm -rf ~/.pi/agent/skills/browser-use
-```
-
-`browser-use` 依赖本机 Chrome 的调试端口，服务器环境不具备该条件。保留会导致模型误判自身能力，因此移除。`officecli` 保留。
+首次部署不复制 `browser-use` 或 `officecli`。如果旧版曾部署这两个 skill，可将它们移出 `~/.pi/agent/skills/`，保留自己添加的其他 skill。
 
 ## 六、登录与环境变量
 
@@ -135,10 +127,10 @@ source ~/.bashrc
 ## 七、验收
 
 ```bash
-pi --version          # 1.6.x
+pi --version          # 1.8.0
 fdfind --version
 rg --version
-pi list               # 应列出 6 个 npm 扩展与 vendor/pi-subagents
+pi list               # 应列出 5 个 npm 扩展
 ```
 
 在 pi 交互界面中确认：
@@ -146,11 +138,10 @@ pi list               # 应列出 6 个 npm 扩展与 vendor/pi-subagents
 - [ ] 启动过程无 `fd not found`、`ripgrep not found`、`package failed to install` 类警告
 - [ ] 默认模型为 `deepseek-flash`，思考等级为 `high`，界面为 dark 主题与 fullscreen 模式
 - [ ] `bash` 工具可正常执行（如 `ls`、`git status`）
-- [ ] `/agents` 可见 6 个角色，`/solo`、`/team`、`/flow` 均可切换
 - [ ] `/plan` 可进入只读规划模式，且规划期间编辑工具被禁用
 - [ ] 已设 `DASHSCOPE_API_KEY` 时，`/model` 中可见两个阿里云百炼模型
 - [ ] `web_search` 可正常返回结果（需 `TAVILY_API_KEY`）
-- [ ] skill 列表仅含 `officecli`，不含 `browser-use`
+- [ ] skill 列表不含 `browser-use` 与 `officecli`
 - [ ] 可正常发起对话并获得回复
 
 ## 常见问题
@@ -162,8 +153,6 @@ pi list               # 应列出 6 个 npm 扩展与 vendor/pi-subagents
 **npm 报 EACCES 权限错误。** 不建议强行使用 `sudo npm`，改用 nvm 安装用户级 Node.js 更为稳妥。
 
 **工具列表里出现 `powershell` 或 `/plan` 工具报错。** 误用了 `settings.windows.json`，替换为 `settings.unix.json`。
-
-**`/team` 报 work-mode 相关错误。** `vendor/pi-subagents` 未完整复制，或第五步未执行。该目录需整份迁移，其中包含 4 处本地补丁，从 npm 重新安装上游包将导致补丁全部丢失（详见 `config/agent/vendor/pi-subagents-LOCAL-PATCH.md`）。
 
 **需要 pi 常驻运行。** 建议使用 `tmux new -s pi` 或 `screen` 启动，不宜直接使用 `nohup`，因 TUI 需要真实终端。
 

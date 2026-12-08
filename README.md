@@ -10,27 +10,27 @@
 |---|---|
 | 模型 | 默认 `deepseek-flash`，思考等级 `high`，含自定义 `models.json`（deepseek 自定义模型 + 阿里云百炼 MaaS） |
 | 界面 | dark 主题、fullscreen TUI、隐藏思考块 |
-| 扩展 | 6 个 npm 扩展（含 `pi-plan-mode`）+ 本地补丁版 `pi-subagents` + `timestamp` / `work-mode` 两个自写扩展 |
+| 扩展 | 5 个 npm 扩展（含 `pi-plan-mode`）+ 自写扩展 `timestamp` |
 | 规划模式 | `/plan` 只读规划：禁编辑、可提问、计划审阅后才进入实现 |
-| 工作模式 | `/solo` `/team` `/flow` `/workmode`，新会话默认 SOLO |
-| 子代理 | 6 个角色：scout / researcher / browser-operator / office-operator / worker / reviewer |
-| Skills | `officecli`（Windows / Linux）、`browser-use`（仅 Windows） |
+| Skills | `officecli`、`browser-use`，仅 Windows 部署 |
 | 联网工具 | `web_search` / `web_fetch`（Tavily 扩展，需 `TAVILY_API_KEY`） |
 | 规范 | 全局 `AGENTS.md` 工作规范 |
 
-以下内容不参与迁移：会话记录（`sessions/`）、登录凭据（`auth.json`）、项目信任列表（`trust.json`）、`fd` 与 `rg` 可执行文件。
+手册以 Pi `1.8.0` 为安装基线，要求 Node.js `22.19.0` 或更高版本。
+
+以下内容不参与迁移：会话记录（`sessions/`）、登录凭据（`auth.json`）、项目信任列表（`trust.json`）、设备标识和已读更新记录、`fd` 与 `rg` 可执行文件。
 
 ## 目标设备
 
 | 设备 | 文档 | 前置条件 | 预计耗时 |
 |---|---|---|---|
-| Windows 10 / 11 | [windows.md](windows.md) | Node.js ≥ 22、Git | 约 20 分钟 |
-| Linux 服务器（Ubuntu / Debian） | [linux.md](linux.md) | Node.js ≥ 22、sudo 权限 | 约 15 分钟 |
-| 安卓手机（Termux） | [android.md](android.md) | Termux（F-Droid 发行版） | 约 20 分钟 |
+| Windows 10 / 11 | [windows.md](windows.md) | Node.js ≥ 22.19.0、Git | 约 20 分钟 |
+| Linux 服务器（Ubuntu / Debian） | [linux.md](linux.md) | Node.js ≥ 22.19.0、sudo 权限、Git | 约 15 分钟 |
+| 安卓手机（Termux） | [android.md](android.md) | Termux（F-Droid 发行版）、Node.js ≥ 22.19.0、Git | 约 20 分钟 |
 
 三份文档采用统一结构：**前置准备 → 安装 fd 与 ripgrep → 安装 pi → 部署配置 → 补齐依赖 → 登录 → 验收**。出现异常时，参见各页「常见问题」章节。
 
-平台能力差异：安卓端不部署 `browser-use` 与 `officecli` 两个 skill（详见 [android.md](android.md)）；`powershell` 工具仅在 Windows 版 `settings.json` 中启用。
+平台差异：`browser-use` 和 `officecli` 只在 Windows 部署，Linux 和安卓均不部署这两个 skill；`powershell` 工具也只在 Windows 配置中启用。
 
 ## 仓库结构
 
@@ -44,24 +44,25 @@ pi-handbook/
 ├─ deploy/                   # 站点部署说明（Cloudflare Pages）
 └─ config/
    ├─ settings.windows.json  # Windows 使用，defaultTools 含 powershell
-   ├─ settings.unix.json     # Linux / Termux 使用，已移除 powershell 并将路径改为正斜杠
+   ├─ settings.unix.json     # Linux / Termux 使用，defaultTools 不含 powershell
    ├─ pi-plan-mode.windows.json   # Windows 的 /plan 配置，含 powershell
    ├─ pi-plan-mode.unix.json      # Linux / Termux 的 /plan 配置，已去掉 powershell
    └─ agent/                 # 目录结构对应 ~/.pi/agent/
       ├─ models.json
-      ├─ subagents.json
-      ├─ tasks-config.json
       ├─ pi-cc-extensions.json
       ├─ AGENTS.md
-      ├─ agents/             # 6 个角色定义
-      ├─ extensions/         # timestamp.ts、work-mode.ts
-      ├─ skills/             # officecli、browser-use
-      └─ vendor/
-         ├─ pi-subagents/    # 含本地补丁的发行副本，不含 node_modules
-         └─ pi-subagents-LOCAL-PATCH.md   # 补丁清单与升级步骤
+      ├─ extensions/         # timestamp.ts
+      └─ skills/             # officecli、browser-use（仅 Windows 部署）
 ```
 
-`config/agent/` 与 `~/.pi/agent/` 的目录结构一一对应，因此部署配置等同于一次目录复制。
+`config/agent/` 中的文件按相对路径部署到 `~/.pi/agent/`。各平台文档只复制该平台使用的文件，不整目录覆盖。
+
+### 从旧版配置升级
+
+1. 确认旧任务已结束，退出 Pi 并备份 `~/.pi/agent/`。如果已有仓库副本，先更新到新版，不用重新克隆。
+2. 如果 `~/.pi/agent/extensions/work-mode.ts` 仍在，把它移出扩展目录。若 `pi list` 仍列出 `npm:@tintinweb/pi-tasks`，运行 `pi remove npm:@tintinweb/pi-tasks`；已经不在列表里就跳过。
+3. 参照对应平台的模板，逐字段合并 `settings.json`：从 `packages` 移除 `vendor/pi-subagents`（Windows 旧版使用反斜杠），保留自己的模型、扩展和运行状态。把 `pi-cc-extensions.json` 的 `enableSubagentAutocomplete` 设为 `false`，并将 `AGENTS.md` 的旧工作模式与角色规则替换为新版的「验证」段，保留个人内容。其他文件按需对照合并，不要直接覆盖已定制的配置。
+4. 重启 Pi，用 `pi list` 核对旧包已不在列表里，再确认 `/plan` 可用。旧 `subagents.json`、`tasks-config.json`、vendor 副本和附带的角色定义可以留作备份，不影响新版；不用清理会话或自行添加的角色。
 
 ## 三项前提
 
@@ -82,14 +83,10 @@ pi-handbook/
 
 ## 配置变更后的同步流程
 
-在 Windows 主机上修改配置后，将变更同步回 `config/` 目录：
+以仓库模板为起点，逐文件、逐字段合并 `~/.pi/agent/` 中需要跨设备复用的改动，不把本机文件整份覆盖进仓库：
 
-```powershell
-cd D:\aCode\pi-handbook
-Copy-Item -Recurse -Force "$env:USERPROFILE\.pi\agent\agents","$env:USERPROFILE\.pi\agent\extensions","$env:USERPROFILE\.pi\agent\skills" .\config\agent\ -Force
-Copy-Item -Force "$env:USERPROFILE\.pi\agent\models.json","$env:USERPROFILE\.pi\agent\subagents.json","$env:USERPROFILE\.pi\agent\tasks-config.json","$env:USERPROFILE\.pi\agent\pi-cc-extensions.json","$env:USERPROFILE\.pi\agent\AGENTS.md" .\config\agent\
-Copy-Item -Force "$env:USERPROFILE\.pi\agent\settings.json" .\config\settings.windows.json
-Copy-Item -Force "$env:USERPROFILE\.pi\agent\pi-plan-mode.json" .\config\pi-plan-mode.windows.json
-```
+- `settings.json`：只同步需要共享的偏好和 `packages` / `enabledModels` 条目。`deviceId`、`lastChangelogVersion` 和 `extensionChangelogVersions` 由 Pi 在各设备维护，不入库；已读版本也不等于扩展版本锁。
+- `models.json`、`AGENTS.md` 和扩展配置：只合并通用设定，个人设备信息、个人模型（如本机单独使用的 OpenRouter 模型）和凭据留在本机。`extensions/` 与 `skills/` 按文件审查，仅同步明确需要发布的文件，不复制停用副本或整个目录。
+- Windows 和 Unix 两份 `settings`、两份 `pi-plan-mode` 配置里的通用修改应同时更新；`powershell` 只留在 Windows 模板里。
 
-若变更涉及 `vendor/pi-subagents`，需一并同步，并将差异补充至 `config/agent/vendor/pi-subagents-LOCAL-PATCH.md`；`settings.unix.json` 与 `pi-plan-mode.unix.json` 需人工同步修改。
+提交前用 `git status --short` 和 `git diff` 检查实际改动，避免把私有配置、备份或已停用的扩展带入公开仓库。

@@ -19,7 +19,7 @@
   "showStartupHeader": true,
   "stickyUserMessage": true,
   "enableSessionReference": true,
-  "enableSubagentAutocomplete": true,
+  "enableSubagentAutocomplete": false,
   "enableContextCommand": true,
   "enableAgentSummary": true,
   "enableWorkingMessage": true,

@@ -1,15 +1,15 @@
 # Windows 10 / 11
 
 > 适用系统：Windows 10 / 11（x64、arm64）
-> 前置条件：Node.js ≥ 22、Git
+> 前置条件：Node.js ≥ 22.19.0、Git
 > 预计耗时：约 20 分钟
 > 对应配置：`config/settings.windows.json` + `config/pi-plan-mode.windows.json` + `config/agent/`
 
-本页用于在 Windows 设备上安装 pi，并复刻秋风的模型、扩展、工作模式与子代理角色配置。
+本页用于在 Windows 设备上安装 Pi，并复刻模型、扩展和 `/plan` 规划模式配置。
 
 ## 一、前置准备
 
-**Node.js（≥ 22，必需）**
+**Node.js（≥ 22.19.0，必需）**
 
 - 官方下载页：<https://nodejs.org/zh-cn/download>
 - 或执行 `winget install OpenJS.NodeJS.LTS`
@@ -17,7 +17,7 @@
 安装完成后重新打开终端并验证：
 
 ```powershell
-node -v    # 需为 v22 或更高
+node -v    # 需为 v22.19.0 或更高
 npm -v
 ```
 
@@ -79,13 +79,13 @@ rg --version
 ## 三、安装 pi
 
 ```powershell
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0
 ```
 
 国内网络建议指定镜像：
 
 ```powershell
-npm install -g --ignore-scripts --registry=https://registry.npmmirror.com @earendil-works/pi-coding-agent
+npm install -g --ignore-scripts --registry=https://registry.npmmirror.com @earendil-works/pi-coding-agent@1.8.0
 ```
 
 ```powershell
@@ -94,14 +94,20 @@ pi --version
 
 ## 四、部署配置
 
+以下命令用于首次部署，会覆盖同名文件。已有配置请按[旧版升级说明](README.md#从旧版配置升级)逐项合并。
+
 ```powershell
 git clone https://github.com/Yukikaze166/pi-handbook
 cd pi-handbook
 
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.pi\agent" | Out-Null
-Copy-Item -Recurse -Force .\config\agent\* "$env:USERPROFILE\.pi\agent\"
-Copy-Item -Force .\config\settings.windows.json "$env:USERPROFILE\.pi\agent\settings.json"
-Copy-Item -Force .\config\pi-plan-mode.windows.json "$env:USERPROFILE\.pi\agent\pi-plan-mode.json"
+$agent = "$env:USERPROFILE\.pi\agent"
+New-Item -ItemType Directory -Force "$agent\extensions", "$agent\skills\browser-use", "$agent\skills\officecli" | Out-Null
+Copy-Item -Force .\config\agent\AGENTS.md, .\config\agent\models.json, .\config\agent\pi-cc-extensions.json $agent
+Copy-Item -Force .\config\agent\extensions\timestamp.ts "$agent\extensions\timestamp.ts"
+Copy-Item -Force .\config\agent\skills\browser-use\SKILL.md "$agent\skills\browser-use\SKILL.md"
+Copy-Item -Force .\config\agent\skills\officecli\SKILL.md "$agent\skills\officecli\SKILL.md"
+Copy-Item -Force .\config\settings.windows.json "$agent\settings.json"
+Copy-Item -Force .\config\pi-plan-mode.windows.json "$agent\pi-plan-mode.json"
 ```
 
 部署完成后，目录结构应如下：
@@ -110,27 +116,16 @@ Copy-Item -Force .\config\pi-plan-mode.windows.json "$env:USERPROFILE\.pi\agent\
 %USERPROFILE%\.pi\agent\
 ├─ settings.json          # 来源：settings.windows.json
 ├─ models.json
-├─ subagents.json
-├─ tasks-config.json
 ├─ pi-cc-extensions.json
 ├─ pi-plan-mode.json      # 来源：pi-plan-mode.windows.json
 ├─ AGENTS.md
-├─ agents\                # 6 个角色定义
-├─ extensions\            # timestamp.ts、work-mode.ts
-├─ skills\                # officecli、browser-use
-└─ vendor\pi-subagents\   # 含本地补丁的发行副本
+├─ extensions\            # timestamp.ts
+└─ skills\                # officecli、browser-use
 ```
 
 ## 五、补齐依赖
 
-**vendor 包的运行时依赖**（跳过此步骤将导致 `/team`、`/flow` 报错）：
-
-```powershell
-cd "$env:USERPROFILE\.pi\agent\vendor\pi-subagents"
-npm install --omit=dev --omit=peer
-```
-
-**6 个 npm 扩展无需手动安装。** `settings.json` 的 `packages` 字段已声明这些扩展，pi 在启动时自动获取。国内网络可先设置镜像：
+**5 个 npm 扩展无需手动安装。** `settings.json` 的 `packages` 字段已声明这些扩展，pi 在启动时自动获取。国内网络可先设置镜像：
 
 ```powershell
 npm config set registry https://registry.npmmirror.com
@@ -170,18 +165,17 @@ pi
 逐项确认，全部通过即视为复刻完成：
 
 ```powershell
-pi --version          # 1.6.x
+pi --version          # 1.8.0
 fd --version
 rg --version
-pi list               # 应列出 6 个 npm 扩展与 vendor\pi-subagents
+pi list               # 应列出 5 个 npm 扩展
 ```
 
 在 pi 交互界面中确认：
 
 - [ ] 启动过程无 `fd not found`、`ripgrep not found`、`package failed to install` 类警告
 - [ ] 界面为 dark 主题与 fullscreen 模式，默认模型为 `deepseek-flash`，思考等级为 `high`
-- [ ] `/agents` 可见 6 个角色：scout、researcher、browser-operator、office-operator、worker、reviewer
-- [ ] `/solo`、`/team`、`/flow` 均可正常切换，新会话默认为 SOLO
+- [ ] `read` 和 `powershell` 工具可正常使用
 - [ ] `/plan` 可进入只读规划模式，且规划期间编辑工具被禁用
 - [ ] 已设 `DASHSCOPE_API_KEY` 时，`/model` 中可见 `qwen3.8-flash` 与 `deepseek-v4.1-flash-1017`
 - [ ] `web_search` 可正常返回结果（需 `TAVILY_API_KEY`）
@@ -193,10 +187,6 @@ pi list               # 应列出 6 个 npm 扩展与 vendor\pi-subagents
 **`pi` 命令不可用。** npm 全局 bin 目录未加入 `PATH`。重新打开终端后仍不可用时，执行 `npm config get prefix`，将其输出路径加入用户 `PATH`。
 
 **启动提示 fd 或 rg 下载失败。** 属预期现象，改用「二、方式 B」手动放置两个可执行文件即可。
-
-**`/team` 报 work-mode 相关错误。** 多为 `vendor\pi-subagents` 未完整复制，或第五步的 `npm install` 未执行。
-
-**`vendor\pi-subagents` 必须整份复制。** `extensions\work-mode.ts` 直接引用其中的 `src/child-context.js`，且该目录包含 4 处本地补丁（transcript 路径、PowerShell 工具、work-mode 策略桥等）。从 npm 重新安装上游包将导致补丁全部丢失。细节见 `config\agent\vendor\pi-subagents-LOCAL-PATCH.md`。
 
 **browser-use skill 无法连接。** 该 skill 依赖本机 Chrome 的调试端口，需以 `--remote-debugging-port` 启动 Chrome，或使用 skill 中提供的连接脚本。
 

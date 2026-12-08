@@ -1,11 +1,11 @@
 # 安卓手机（Termux）
 
 > 适用系统：Android 7.0+，Termux（F-Droid 发行版）
-> 前置条件：Termux 已安装、Node.js ≥ 22、Git
+> 前置条件：Termux 已安装、Node.js ≥ 22.19.0、Git
 > 预计耗时：约 20 分钟
-> 对应配置：`config/settings.unix.json` + `config/pi-plan-mode.unix.json` + `config/agent/`（不含 `browser-use` 与 `officecli`）
+> 对应配置：`config/settings.unix.json` + `config/pi-plan-mode.unix.json` + `config/agent/`（不部署 `skills/`）
 
-本页用于在安卓设备上运行同一套 pi 配置。与 Linux 版的差异为：以 `pkg` 代替 `apt`、Termux 专用路径，以及两个 skill 无法部署（`browser-use` 依赖 Chrome 调试端口，`officecli` 无 Android 版本）。
+本页用于在安卓设备上运行同一套 Pi 配置。与 Linux 版相比，主要区别是使用 `pkg` 和 Termux 专用路径；两者都不部署 `browser-use` 或 `officecli`。
 
 ## 一、安装 Termux
 
@@ -16,7 +16,7 @@
 ```bash
 pkg update && pkg upgrade -y
 pkg install -y nodejs git ripgrep fd
-node -v    # 需为 v22 或更高
+node -v    # 需为 v22.19.0 或更高
 ```
 
 `fd` 在 Termux 仓库中的包名即为 `fd`，安装后命令名同为 `fd`。
@@ -24,7 +24,7 @@ node -v    # 需为 v22 或更高
 ## 二、安装 pi
 
 ```bash
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0
 pi --version
 ```
 
@@ -38,31 +38,27 @@ npm config set registry https://registry.npmmirror.com
 
 ## 三、部署配置
 
+以下命令用于首次部署，会覆盖同名文件。已有配置请按[旧版升级说明](README.md#从旧版配置升级)逐项合并。
+
 ```bash
 git clone https://github.com/Yukikaze166/pi-handbook ~/pi-handbook
+cd ~/pi-handbook
 
-mkdir -p ~/.pi/agent
-cp -r ~/pi-handbook/config/agent/. ~/.pi/agent/
-cp ~/pi-handbook/config/settings.unix.json ~/.pi/agent/settings.json
-cp ~/pi-handbook/config/pi-plan-mode.unix.json ~/.pi/agent/pi-plan-mode.json
+agent="$HOME/.pi/agent"
+mkdir -p "$agent/extensions"
+cp config/agent/AGENTS.md config/agent/models.json config/agent/pi-cc-extensions.json "$agent/"
+cp config/agent/extensions/timestamp.ts "$agent/extensions/"
+cp config/settings.unix.json "$agent/settings.json"
+cp config/pi-plan-mode.unix.json "$agent/pi-plan-mode.json"
 ```
 
 必须使用 `settings.unix.json`。`settings.windows.json` 的 `defaultTools` 包含 `powershell` 工具，Termux 环境下不存在该工具。
 
 ## 四、补齐依赖
 
-```bash
-cd ~/.pi/agent/vendor/pi-subagents
-npm install --omit=dev --omit=peer
-```
+5 个 npm 扩展无需手动安装，Pi 会按 `settings.json` 中的声明在启动时获取。
 
-**移除本平台不可用的两个 skill：**
-
-```bash
-rm -rf ~/.pi/agent/skills/browser-use ~/.pi/agent/skills/officecli
-```
-
-两者在 Termux 下均无法工作，保留会导致模型误判自身能力：
+首次部署不复制 `browser-use` 和 `officecli`。如果旧版曾复制这两个 skill，可把它们移出 `~/.pi/agent/skills/`，避免 Pi 加载不可用的 skill：
 
 | Skill | 不可用原因 |
 |---|---|
@@ -92,10 +88,10 @@ source ~/.bashrc
 ## 六、验收
 
 ```bash
-pi --version
+pi --version  # 1.8.0
 fd --version
 rg --version
-pi list
+pi list  # 应列出 5 个 npm 扩展
 ```
 
 在 pi 交互界面中确认：
@@ -103,15 +99,14 @@ pi list
 - [ ] 启动过程无 `fd not found`、`ripgrep not found`、`package failed to install` 类警告
 - [ ] 默认模型为 `deepseek-flash`，思考等级为 `high`，界面为 dark 主题与 fullscreen 模式
 - [ ] `bash` 工具可正常执行（如 `ls`、`pwd`）
-- [ ] `/agents` 可见 6 个角色，`/solo`、`/team`、`/flow` 均可切换
 - [ ] `/plan` 可进入只读规划模式，且规划期间编辑工具被禁用
 - [ ] `web_search` 可正常返回结果（需 `TAVILY_API_KEY`）
-- [ ] skill 列表为空（`browser-use` 与 `officecli` 均已移除）
+- [ ] skill 列表不含 `browser-use` 与 `officecli`
 - [ ] 可正常发起对话并获得回复
 
 ## 常见问题
 
-**Node.js 版本过低。** 执行 `pkg install nodejs`（不建议使用 `nodejs-lts`，其版本可能低于 22），安装后通过 `node -v` 确认。
+**Node.js 版本过低。** 执行 `pkg install nodejs`，安装后通过 `node -v` 确认版本不低于 `22.19.0`。
 
 **`fd: command not found`。** 遗漏 `pkg install fd`，或未重新打开终端。
 
@@ -133,9 +128,7 @@ termux-setup-storage
 
 此后 `~/storage/shared` 指向内部存储。仅在需要让 pi 读写手机文件时启用。
 
-**`/team` 报 work-mode 相关错误。** `vendor/pi-subagents` 未完整复制，或第四步的 `npm install` 未执行。
-
-**officecli skill 不可用。** Termux 不适用：officecli 为官方分发的单文件二进制，仅提供 macOS、Linux（glibc）与 Windows 版本，无法在 Android 的 Bionic 环境运行。该 skill 已在第四步移除；如需处理 Office 文档，请改用其他设备。
+**officecli skill 不可用。** Termux 不适用：officecli 为官方分发的单文件二进制，仅提供 macOS、Linux（glibc）与 Windows 版本，无法在 Android 的 Bionic 环境运行。手册不在 Termux 上部署该 skill；如需处理 Office 文档，请改用其他设备。
 
 **阿里云百炼的两个模型不显示或调用失败。** 先确认 `DASHSCOPE_API_KEY` 已设置（`export` 后需重新启动 pi），再检查 `models.json` 是否完整复制。未设置该变量时只有这两个模型受影响。
 
